@@ -110,40 +110,26 @@ jobs:
           ./scripts/feeds install -a >/dev/null 2>&1 || true
           ./scripts/feeds install -p packages wpad-mbedtls
           sed -i '/CONFIG_PACKAGE_wpad/d; /# CONFIG_PACKAGE_wpad/d' .config
-          cat << 'EOF' >> .config
-# CONFIG_PACKAGE_wpad-basic is not set
-# CONFIG_PACKAGE_wpad-basic-wolfssl is not set
-# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
-# CONFIG_PACKAGE_wpad-mini is not set
-# CONFIG_PACKAGE_wpad-mini-mbedtls is not set
-# CONFIG_PACKAGE_wpad-mini-wolfssl is not set
-# CONFIG_PACKAGE_wpad-mesh-mbedtls is not set
-# CONFIG_PACKAGE_wpad-mesh-wolfssl is not set
-# CONFIG_PACKAGE_wpad-wolfssl is not set
-# CONFIG_PACKAGE_wpad-openssl is not set
-CONFIG_PACKAGE_wpad-mbedtls=y
-EOF
+          printf '%s\n' \
+            '# CONFIG_PACKAGE_wpad-basic is not set' \
+            '# CONFIG_PACKAGE_wpad-basic-wolfssl is not set' \
+            '# CONFIG_PACKAGE_wpad-basic-mbedtls is not set' \
+            '# CONFIG_PACKAGE_wpad-mini is not set' \
+            '# CONFIG_PACKAGE_wpad-mini-mbedtls is not set' \
+            '# CONFIG_PACKAGE_wpad-mini-wolfssl is not set' \
+            '# CONFIG_PACKAGE_wpad-mesh-mbedtls is not set' \
+            '# CONFIG_PACKAGE_wpad-mesh-wolfssl is not set' \
+            '# CONFIG_PACKAGE_wpad-wolfssl is not set' \
+            '# CONFIG_PACKAGE_wpad-openssl is not set' \
+            'CONFIG_PACKAGE_wpad-mbedtls=y' >> .config
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
-          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || {
-            echo "wpad-mbedtls is not enabled in .config"
-            exit 1
-          }
+          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || { echo "wpad-mbedtls missing"; exit 1; }
           echo "======= Verify wpad & theme config ======="
           grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
           echo "======= Actual modified config ======="
           ./scripts/diffconfig.sh
 
-          rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
-          make defconfig
-          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || {
-            echo "wpad-mbedtls is not enabled in .config"
-            exit 1
-          }
-          echo "======= Verify wpad & theme config ======="
-          grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
-          echo "======= Actual modified config ======="
-          ./scripts/diffconfig.sh
 
       - name: Download package
         id: package
