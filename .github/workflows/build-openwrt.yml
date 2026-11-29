@@ -134,6 +134,17 @@ EOF
           echo "======= Actual modified config ======="
           ./scripts/diffconfig.sh
 
+          rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
+          make defconfig
+          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || {
+            echo "wpad-mbedtls is not enabled in .config"
+            exit 1
+          }
+          echo "======= Verify wpad & theme config ======="
+          grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
+          echo "======= Actual modified config ======="
+          ./scripts/diffconfig.sh
+
       - name: Download package
         id: package
         run: |
