@@ -1109,7 +1109,7 @@ EOF
 chmod +x package/base-files/files/etc/uci-defaults/94-promax-ntp-clean
 
 # ==========================================
-# 20. إعداد زر WPS للفرمتة بعد 15 ثانية وتعطيل زر Reset الخلفي (عبر uci-defaults لتفادي تعارض hostapd-common)
+# 20. إعداد زر WPS للفرمتة بعد 15 ثانية أثناء الاستمرار بالضغط وتعطيل زر Reset الخلفي
 # ==========================================
 mkdir -p package/base-files/files/etc/uci-defaults
 cat << 'EOF' > package/base-files/files/etc/uci-defaults/99-promax-buttons
@@ -1118,23 +1118,30 @@ mkdir -p /usr/bin /etc/rc.button
 
 cat << 'SCR' > /usr/bin/promax-wps-reset.sh
 #!/bin/sh
-
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 . /lib/functions.sh
-
-SEEN_NUM=$(printf '%s' "${SEEN:-0}" | tr -cd '0-9')
-[ -z "$SEEN_NUM" ] && SEEN_NUM=0
-
+ACTION_VAL="${ACTION:-}"
+HELD_FILE="/tmp/promax_wps_held"
 LOCK_FILE="/tmp/promax_wps_reset.lock"
-
-if [ "$SEEN_NUM" -ge 15 ]; then
-    if [ ! -f "$LOCK_FILE" ]; then
-        : > "$LOCK_FILE"
-        echo "FACTORY RESET via front button (${BUTTON:-wps}) after ${SEEN_NUM}s (action=${ACTION:-})" > /dev/console 2>/dev/null || true
-        /sbin/jffs2reset -y && /sbin/reboot -f &
-    fi
+[ -f "$LOCK_FILE" ] && return 0
+if [ "$ACTION_VAL" = "pressed" ]; then
+    : > "$HELD_FILE"
+    (
+        i=0
+        while [ "$i" -lt 15 ]; do
+            sleep 1
+            [ -f "$HELD_FILE" ] || exit 0
+            i=$((i + 1))
+        done
+        if [ -f "$HELD_FILE" ] && [ ! -f "$LOCK_FILE" ]; then
+            : > "$LOCK_FILE"
+            rm -f "$HELD_FILE"
+            /sbin/jffs2reset -y && /sbin/reboot -f &
+        fi
+    ) >/dev/null 2>&1 &
+elif [ "$ACTION_VAL" = "released" ]; then
+    rm -f "$HELD_FILE"
 fi
-
 return 0
 SCR
 chmod +x /usr/bin/promax-wps-reset.sh
