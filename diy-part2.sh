@@ -75,12 +75,12 @@ cat << 'EOF' > package/base-files/files/etc/uci-defaults/99-set-ap-mode
 uci delete network.wan 2>/dev/null || true
 uci delete network.wan6 2>/dev/null || true
 
-uci set dhcp.lan.ignore=1
-uci set dhcp.lan.dynamicdhcp=0
+uci set dhcp.lan.ignore='1'
+uci set dhcp.lan.dynamicdhcp='0'
 
-uci set dhcp.lan.ra=disabled
-uci set dhcp.lan.dhcpv6=disabled
-uci set dhcp.lan.ndp=disabled
+uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ndp='disabled'
 
 uci set network.lan.proto='static'
 uci set network.lan.ipaddr='192.168.1.20'
@@ -89,11 +89,11 @@ uci set network.lan.dns='8.8.8.8 1.1.1.1'
 uci delete network.lan.gateway 2>/dev/null || true
 uci set network.lan.ipv6='0'
 
-uci set wireless.default_radio0.isolate=1
-uci set wireless.default_radio0.disassoc_low_ack=0
+uci set wireless.default_radio0.isolate='1'
+uci set wireless.default_radio0.disassoc_low_ack='0'
 if uci get wireless.default_radio1 >/dev/null 2>&1; then
-    uci set wireless.default_radio1.isolate=1
-    uci set wireless.default_radio1.disassoc_low_ack=0
+    uci set wireless.default_radio1.isolate='1'
+    uci set wireless.default_radio1.disassoc_low_ack='0'
 fi
 
 uci set wireless.default_radio0.ssid='hossam-WIFI.6@'
@@ -103,7 +103,7 @@ if uci get wireless.default_radio1 >/dev/null 2>&1; then
     uci set wireless.default_radio1.encryption='none'
 fi
 
-for dev in $(uci show network 2>/dev/null | grep "=device" | cut -d . -f2 | cut -d = -f1); do
+for dev in $(uci show network 2>/dev/null | grep "=device" | cut -d'.' -f2 | cut -d'=' -f1); do
     if [ "$(uci -q get network.$dev.name)" = "br-lan" ]; then
         uci -q delete network.$dev.ports
         for p in lan1 lan2 lan3 wan; do
@@ -136,7 +136,7 @@ if [ -f .config ] && ! grep -q "CONFIG_PACKAGE_luci-theme-argon=" .config; then
     echo "CONFIG_PACKAGE_luci-theme-argon=y" >> .config
 fi
 
-if [ -f "$GITHUB_WORKSPACE/bg.jpg" ]; then
+if [ -n "$GITHUB_WORKSPACE" ] && [ -f "$GITHUB_WORKSPACE/bg.jpg" ]; then
     BG_UPDATED=0
     for BG_DIR in \
         "package/luci-theme-argon/htdocs/luci-static/argon/background" \
@@ -292,12 +292,12 @@ fi
 cat << 'EOF' > package/base-files/files/etc/uci-defaults/99-fix-wifi-power
 #!/bin/sh
 uci -q batch << 'EOB'
-set wireless.@wifi-device[0].disabled=0
-set wireless.@wifi-device[1].disabled=0
+set wireless.@wifi-device[0].disabled='0'
+set wireless.@wifi-device[1].disabled='0'
 set wireless.@wifi-device[0].country='PA'
 set wireless.@wifi-device[1].country='PA'
-set wireless.@wifi-device[0].txpower=36
-set wireless.@wifi-device[1].txpower=36
+set wireless.@wifi-device[0].txpower='36'
+set wireless.@wifi-device[1].txpower='36'
 commit wireless
 EOB
 exit 0
@@ -344,8 +344,7 @@ return baseclass.extend({
 
 	render: function(data) {
 		var boardinfo   = data[0] || {},
-		    systeminfo  = data[1] || {},
-		    luciversion = (data[2] && data[2].branch) ? data[2].branch + ' ' + (data[2].revision || '') : '';
+		    systeminfo  = data[1] || {};
 
 		var datestr = null;
 		if (systeminfo.localtime) {
@@ -837,10 +836,10 @@ for MENU_FILE in $(find feeds/luci package -path "*/root/usr/share/luci/menu.d/*
 done
 
 # ==========================================
-# 15. دمج إضافة quicksetup_backup.tar.gz داخل الفيرموير
+# 15. دمج إضافة quicksetup_backup.tar.gz وتنظيف الملفات المتعارضة مع الحزم
 # ==========================================
 mkdir -p package/base-files/files
-if [ -f "$GITHUB_WORKSPACE/quicksetup_backup.tar.gz" ]; then
+if [ -n "$GITHUB_WORKSPACE" ] && [ -f "$GITHUB_WORKSPACE/quicksetup_backup.tar.gz" ]; then
     tar -xzf "$GITHUB_WORKSPACE/quicksetup_backup.tar.gz" -C package/base-files/files/
     chmod +x package/base-files/files/etc/init.d/wizard 2>/dev/null || true
 
@@ -860,12 +859,17 @@ else
     echo "⚠️ تحذير: لم يتم العثور على ملف quicksetup_backup.tar.gz في المستودع."
 fi
 
+# حذف أي ملفات في base-files أو files قد تسبب check_data_file_clashes مع حزم مثل luci-theme-argon أو hostapd-common
+rm -f package/base-files/files/www/luci-static/argon/img/argon.svg \
+      package/base-files/files/etc/rc.button/wps \
+      files/www/luci-static/argon/img/argon.svg \
+      files/etc/rc.button/wps 2>/dev/null || true
+
 # ==========================================
 # 16. استبدال صورة argon.svg داخل حزمة luci-theme-argon (بدون تعارض مع base-files)
 # ==========================================
-rm -f package/base-files/files/www/luci-static/argon/img/argon.svg 2>/dev/null || true
 ARGON_SVG_SRC="$GITHUB_WORKSPACE/argon.svg"
-if [ -f "$ARGON_SVG_SRC" ]; then
+if [ -n "$ARGON_SVG_SRC" ] && [ -f "$ARGON_SVG_SRC" ]; then
     UPDATED_SVG=0
     for SVG_TARGET in \
         "package/luci-theme-argon/htdocs/luci-static/argon/img/argon.svg" \
@@ -998,14 +1002,12 @@ set_wan_blue_link_only() {
     VY2=$(max_val "$LED_Y2")
     VB1=$(max_val "$LED_B1")
 
-    # 1) تصفير الأزرق وتثبيت اللمبتين البرتقاليتين معاً لمدة 3 ثوانٍ
     set_led "$LED_B1" "none" 0
     set_led "$LED_B2" "none" 0
     set_led "$LED_Y1" "none" "$VY1"
     set_led "$LED_Y2" "none" "$VY2"
     sleep 3
 
-    # 2) إطفاء لمبة WAN البرتقالية (yellow:net) وبقاء اللمبة الأساسية (yellow:sys) تومض كالوكالة
     set_led "$LED_Y2" "none" 0
     set_led "$LED_Y1" "none" 0
     i=0
@@ -1017,7 +1019,6 @@ set_wan_blue_link_only() {
         i=$((i + 1))
     done
 
-    # 3) الاستقرار: إطفاء البرتقالي نهائياً، لمبة واحدة زرقاء ثابتة (blue:sys)، ولمبة WAN زرقاء (blue:net) تعمل فقط عند توصيل سلك WAN
     set_led "$LED_Y1" "none" 0
     set_led "$LED_Y2" "none" 0
 
@@ -1108,70 +1109,20 @@ EOF
 chmod +x package/base-files/files/etc/uci-defaults/94-promax-ntp-clean
 
 # ==========================================
-# 20. جعل زر WPS يقوم بعمل فورمات بعد 15 ثانية وتعطيل زر Reset الخلفي
+# 20. إعداد زر WPS للفرمتة بعد 15 ثانية وتعطيل زر Reset الخلفي (عبر uci-defaults لتفادي تعارض hostapd-common)
 # ==========================================
-rm -f package/base-files/files/etc/rc.button/wps \
-      package/base-files/files/etc/rc.button/mesh \
-      files/etc/rc.button/wps \
-      files/etc/rc.button/mesh
-
-mkdir -p package/base-files/files/usr/bin \
-         package/base-files/files/etc/uci-defaults \
-         package/base-files/files/etc/rc.button \
-         files/etc/rc.button
-
-cat <<  EOF  > package/base-files/files/usr/bin/promax-wps-reset.sh
-#!/bin/sh
-
-export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
-. /lib/functions.sh
-
-SEEN_NUM=$(printf  %s  "${SEEN:-0}" | tr -cd  0-9 )
-[ -z "$SEEN_NUM" ] && SEEN_NUM=0
-
-LOCK_FILE="/tmp/promax_wps_reset.lock"
-
-if [ "$SEEN_NUM" -ge 15 ]; then
-    if [ ! -f "$LOCK_FILE" ]; then
-        : > "$LOCK_FILE"
-        echo "FACTORY RESET via front button (${BUTTON:-wps}) after ${SEEN_NUM}s (action=${ACTION:-})" > /dev/console 2>/dev/null || true
-        /sbin/jffs2reset -y && /sbin/reboot -f &
-    fi
-fi
-
-return 0
-EOF
-chmod +x package/base-files/files/usr/bin/promax-wps-reset.sh
-
-cat <<  EOF  > package/base-files/files/etc/rc.button/wps
-#!/bin/sh
-exec /usr/bin/promax-wps-reset.sh
-EOF
-chmod +x package/base-files/files/etc/rc.button/wps
-cp -f package/base-files/files/etc/rc.button/wps files/etc/rc.button/wps
-chmod +x files/etc/rc.button/wps
-
-cat <<  EOF  > package/base-files/files/etc/rc.button/reset
-#!/bin/sh
-export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
-. /lib/functions.sh
-return 0
-EOF
-chmod +x package/base-files/files/etc/rc.button/reset
-cp -f package/base-files/files/etc/rc.button/reset files/etc/rc.button/reset
-chmod +x files/etc/rc.button/reset
-
-cat <<  EOF  > package/base-files/files/etc/uci-defaults/99-promax-buttons
+mkdir -p package/base-files/files/etc/uci-defaults
+cat << 'EOF' > package/base-files/files/etc/uci-defaults/99-promax-buttons
 #!/bin/sh
 mkdir -p /usr/bin /etc/rc.button
 
-cat <<  SCR  > /usr/bin/promax-wps-reset.sh
+cat << 'SCR' > /usr/bin/promax-wps-reset.sh
 #!/bin/sh
 
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 . /lib/functions.sh
 
-SEEN_NUM=$(printf  %s  "${SEEN:-0}" | tr -cd  0-9 )
+SEEN_NUM=$(printf '%s' "${SEEN:-0}" | tr -cd '0-9')
 [ -z "$SEEN_NUM" ] && SEEN_NUM=0
 
 LOCK_FILE="/tmp/promax_wps_reset.lock"
@@ -1188,13 +1139,13 @@ return 0
 SCR
 chmod +x /usr/bin/promax-wps-reset.sh
 
-cat <<  BTN  > /etc/rc.button/wps
+cat << 'BTN' > /etc/rc.button/wps
 #!/bin/sh
 exec /usr/bin/promax-wps-reset.sh
 BTN
 chmod +x /etc/rc.button/wps
 
-cat <<  RST  > /etc/rc.button/reset
+cat << 'RST' > /etc/rc.button/reset
 #!/bin/sh
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 . /lib/functions.sh
