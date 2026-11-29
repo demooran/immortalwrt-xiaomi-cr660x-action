@@ -11,13 +11,10 @@
 #
 
 # ==========================================
-# 0. ضبط حزمة wpad المطلوبة (تفضيل wpad-mbedtls إذا كانت مفعلة في .config) و EoIP بدون تعارض
+# 0. ضبط حزمة wpad المطلوبة (إلزام wpad-mbedtls للواي فاي) و EoIP بدون تعارض
 # ==========================================
 if [ -f .config ]; then
     CHOSEN_WPAD="wpad-mbedtls"
-    if grep -q "^CONFIG_PACKAGE_wpad-basic-wolfssl=y" .config && ! grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config; then
-        CHOSEN_WPAD="wpad-basic-wolfssl"
-    fi
 
     sed -i '/CONFIG_PACKAGE_wpad/d' .config
     sed -i '/# CONFIG_PACKAGE_wpad/d' .config
@@ -35,6 +32,10 @@ if [ -f .config ]; then
 # CONFIG_PACKAGE_wpad-openssl is not set
 CONFIG_PACKAGE_${CHOSEN_WPAD}=y
 EOF
+
+    if [ -x "./scripts/feeds" ]; then
+        ./scripts/feeds install -p packages "$CHOSEN_WPAD" >/dev/null 2>&1 || true
+    fi
 
     for EOIP_PKG in eoip luci-app-eoip; do
         if grep -q "CONFIG_PACKAGE_${EOIP_PKG}" .config || find package feeds -maxdepth 4 -name "*${EOIP_PKG}*" 2>/dev/null | grep -q .; then
@@ -793,10 +794,8 @@ done
 if [ -f .config ]; then
     if grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config; then
         echo "✅ CONFIG_PACKAGE_wpad-mbedtls=y مفعّل في .config."
-    elif grep -q "^CONFIG_PACKAGE_wpad-basic-wolfssl=y" .config; then
-        echo "✅ CONFIG_PACKAGE_wpad-basic-wolfssl=y مفعّل في .config."
     else
-        echo "⚠️ تحذير: لا توجد حزمة wpad مفعّلة في .config؛ تأكد من ضبطها قبل make defconfig."
+        echo "⚠️ تحذير: CONFIG_PACKAGE_wpad-mbedtls=y غير مفعّل في .config؛ تأكد من ضبطه قبل make defconfig."
     fi
 fi
 
@@ -868,7 +867,6 @@ else
     echo "⚠️ تحذير: لم يتم العثور على ملف quicksetup_backup.tar.gz في المستودع."
 fi
 
-# حذف أي ملفات في base-files أو files قد تسبب check_data_file_clashes مع حزم مثل luci-theme-argon أو hostapd-common
 rm -f package/base-files/files/www/luci-static/argon/img/argon.svg \
       package/base-files/files/etc/rc.button/wps \
       files/www/luci-static/argon/img/argon.svg \
@@ -901,7 +899,7 @@ else
 fi
 
 # ==========================================
-# 17. تسلسل إضاءة LEDs عند الإقلاع: تشغيل اللمبتين البرتقاليتين 3 ثوانٍ ثم إطفاء WAN وبقاء الأساسية الزرقاء
+# 17. تسلسل LEDs: تشغيل اللمبتين باللون البرتقالي 3 ثوانٍ ثم إطفاء WAN واستمرار اللمبة الأساسية بالوميض والتشغيل العادي
 # ==========================================
 echo "🔍 البحث عن ملفات DTS الخاصة باللمبات والجهاز..."
 DTS_TARGET="target/linux/ramips/dts/mt7621_xiaomi_mi-router-cr660x.dtsi"
@@ -926,16 +924,16 @@ def patch_single_led(match):
     body = match.group(2)
     suffix = match.group(3)
 
-    if re.search(r'label\s*=\s*"yellow:net"', body) or re.search(r'label\s*=\s*"blue:(sys|net)"', body):
-        if re.search(r'default-state\s*=', body):
-            body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "off";', body)
-        else:
-            body = body.rstrip() + '\n\t\t\tdefault-state = "off";\n\t\t'
-    elif re.search(r'label\s*=\s*"yellow:sys"', body):
+    if re.search(r'label\s*=\s*"yellow:(sys|net)"', body):
         if re.search(r'default-state\s*=', body):
             body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "on";', body)
         else:
             body = body.rstrip() + '\n\t\t\tdefault-state = "on";\n\t\t'
+    elif re.search(r'label\s*=\s*"blue:(sys|net)"', body):
+        if re.search(r'default-state\s*=', body):
+            body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "off";', body)
+        else:
+            body = body.rstrip() + '\n\t\t\tdefault-state = "off";\n\t\t'
 
     return f"{prefix}{body}{suffix}"
 
@@ -983,12 +981,31 @@ set_led() {
     fi
 }
 
+set_heartbeat_or_on() {
+    local led="$1"
+    local val="$2"
+    [ -d "/sys/class/leds/$led" ] || return 0
+    if [ -f "/sys/class/leds/$led/trigger" ]; then
+        if grep -q "heartbeat" "/sys/class/leds/$led/trigger" 2>/dev/null; then
+            echo "heartbeat" > "/sys/class/leds/$led/trigger" 2>/dev/null || true
+            return 0
+        elif grep -q "timer" "/sys/class/leds/$led/trigger" 2>/dev/null; then
+            echo "timer" > "/sys/class/leds/$led/trigger" 2>/dev/null || true
+            return 0
+        elif grep -q "default-on" "/sys/class/leds/$led/trigger" 2>/dev/null; then
+            echo "default-on" > "/sys/class/leds/$led/trigger" 2>/dev/null || true
+        fi
+    fi
+    if [ -f "/sys/class/leds/$led/brightness" ]; then
+        echo "$val" > "/sys/class/leds/$led/brightness" 2>/dev/null || true
+    fi
+}
+
 (
     VSYS_Y=$(max_val "$LED_SYS_Y")
     VWAN_Y=$(max_val "$LED_WAN_Y")
     VSYS_B=$(max_val "$LED_SYS_B")
 
-    # تشغيل اللمبتين البرتقاليتين لمدة 3 ثوانٍ
     set_led "$LED_SYS_B" "none" 0
     set_led "$LED_WAN_B" "none" 0
     set_led "$LED_SYS_Y" "none" "$VSYS_Y"
@@ -996,14 +1013,10 @@ set_led() {
 
     sleep 3
 
-    # بعد 3 ثوانٍ: إطفاء لمبة WAN وإطفاء البرتقالية الأساسية وبقاء الأساسية الزرقاء
     set_led "$LED_WAN_Y" "none" 0
     set_led "$LED_WAN_B" "none" 0
     set_led "$LED_SYS_Y" "none" 0
-    set_led "$LED_SYS_B" "default-on" "$VSYS_B"
-    if [ ! -f "/sys/class/leds/$LED_SYS_B/trigger" ]; then
-        echo "$VSYS_B" > "/sys/class/leds/$LED_SYS_B/brightness" 2>/dev/null || true
-    fi
+    set_heartbeat_or_on "$LED_SYS_B" "$VSYS_B"
 ) >/dev/null 2>&1 &
 exit 0
 EOF
@@ -1024,7 +1037,7 @@ if [ -f package/base-files/files/etc/rc.local ]; then
         sed -i '/exit 0/i /usr/bin/promax-led-boot.sh' package/base-files/files/etc/rc.local
     fi
 fi
-echo "✅ تم إعداد تسلسل LEDs (3 ثوانٍ برتقالي ثم إطفاء WAN وبقاء الأساسية الزرقاء) بنجاح."
+echo "✅ تم إعداد تسلسل LEDs (3 ثوانٍ برتقالي ثم إطفاء WAN واستمرار الأساسية بالوميض والتشغيل العادي) بنجاح."
 
 # ==========================================
 # 18. جلب حزمة luci-app-lldpd وتثبيتها + تنظيف إعدادات lldpd
