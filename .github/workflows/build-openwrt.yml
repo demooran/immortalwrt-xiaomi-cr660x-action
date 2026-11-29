@@ -110,21 +110,19 @@ jobs:
           ./scripts/feeds install -a >/dev/null 2>&1 || true
           sed -i '/CONFIG_PACKAGE_wpad/d; /# CONFIG_PACKAGE_wpad/d' .config
           printf '%s\n' \
+            '# CONFIG_PACKAGE_wpad is not set' \
             '# CONFIG_PACKAGE_wpad-basic is not set' \
-            '# CONFIG_PACKAGE_wpad-basic-wolfssl is not set' \
-            '# CONFIG_PACKAGE_wpad-basic-mbedtls is not set' \
-            '# CONFIG_PACKAGE_wpad-mini is not set' \
-            '# CONFIG_PACKAGE_wpad-mini-mbedtls is not set' \
-            '# CONFIG_PACKAGE_wpad-mini-wolfssl is not set' \
-            '# CONFIG_PACKAGE_wpad-mesh-mbedtls is not set' \
+            '# CONFIG_PACKAGE_wpad-basic-openssl is not set' \
+            '# CONFIG_PACKAGE_wpad-mesh-openssl is not set' \
             '# CONFIG_PACKAGE_wpad-mesh-wolfssl is not set' \
-            '# CONFIG_PACKAGE_wpad-wolfssl is not set' \
+            '# CONFIG_PACKAGE_wpad-mini is not set' \
             '# CONFIG_PACKAGE_wpad-openssl is not set' \
-            'CONFIG_PACKAGE_wpad-mbedtls=y' >> .config
+            '# CONFIG_PACKAGE_wpad-wolfssl is not set' \
+            'CONFIG_PACKAGE_wpad-basic-wolfssl=y' >> .config
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
-          grep -qE "^CONFIG_PACKAGE_(wpad-mbedtls|wpad-basic-mbedtls|wpad-mini-mbedtls)=y" .config || {
-            echo "No mbedtls wpad package enabled in .config"
+          grep -qE "^CONFIG_PACKAGE_wpad-(basic-wolfssl|basic-openssl|wolfssl|openssl|basic)=y" .config || {
+            echo "No wpad package enabled in .config"
             grep -E "CONFIG_PACKAGE_wpad" .config || true
             exit 1
           }
