@@ -68,40 +68,50 @@ jobs:
           path: |
             /workdir/openwrt/dl
             /workdir/ccache
-          key: openwrt-22.03-ramips-mt7621-${{ hashFiles('.config', 'diy-part1.sh', 'diy-part2.sh') }}
+          key: openwrt-22.03-ramips-mt7621-${{ hashFiles('.config', 'feeds.conf.default', 'diy-part1.sh', 'diy-part2.sh') }}
           restore-keys: |
             openwrt-22.03-ramips-mt7621-
             openwrt-22.03-
 
       - name: Load custom feeds
         run: |
-          [ -e "$FEEDS_CONF" ] && mv "$FEEDS_CONF" openwrt/feeds.conf.default
+          [ -e "$FEEDS_CONF" ] && cp -f "$FEEDS_CONF" openwrt/feeds.conf.default
           if [ -f "$DIY_P1_SH" ]; then
             chmod +x "$DIY_P1_SH"
             cd openwrt
-            "$GITHUB_WORKSPACE/$DIY_P1_SH"
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/$DIY_P1_SH"
           fi
 
       - name: Update feeds
-        run: cd openwrt && ./scripts/feeds update -a
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
 
       - name: Install feeds
-        run: cd openwrt && ./scripts/feeds install -a
+        run: |
+          cd openwrt
+          ./scripts/feeds install -a
 
       - name: Load custom configuration
         run: |
-          [ -e files ] && mv files openwrt/files
-          [ -e "$CONFIG_FILE" ] && mv "$CONFIG_FILE" openwrt/.config
+          if [ -e files ]; then
+            mkdir -p openwrt/files
+            cp -rf files/* openwrt/files/
+          fi
+          if [ -e "$CONFIG_FILE" ]; then
+            cp -f "$CONFIG_FILE" openwrt/.config
+          fi
 
       - name: Apply custom modifications (diy-part2.sh)
         run: |
           cd openwrt
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
           GITHUB_WORKSPACE="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/$DIY_P2_SH"
+          ./scripts/feeds install -a >/dev/null 2>&1 || true
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
-          echo "======= Verify wpad, theme & vlanwizard config ======="
-          grep -E "CONFIG_PACKAGE_wpad|CONFIG_PACKAGE_luci-theme-argon|CONFIG_PACKAGE_luci-app-vlanwizard" .config || true
+          echo "======= Verify wpad & theme config ======="
+          grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
           echo "======= Actual modified config ======="
           ./scripts/diffconfig.sh
 
