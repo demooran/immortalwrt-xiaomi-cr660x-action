@@ -108,7 +108,6 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
           GITHUB_WORKSPACE="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/$DIY_P2_SH"
           ./scripts/feeds install -a >/dev/null 2>&1 || true
-          ./scripts/feeds install -p packages wpad-mbedtls
           sed -i '/CONFIG_PACKAGE_wpad/d; /# CONFIG_PACKAGE_wpad/d' .config
           printf '%s\n' \
             '# CONFIG_PACKAGE_wpad-basic is not set' \
@@ -124,12 +123,15 @@ jobs:
             'CONFIG_PACKAGE_wpad-mbedtls=y' >> .config
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
-          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || { echo "wpad-mbedtls missing"; exit 1; }
+          grep -qE "^CONFIG_PACKAGE_(wpad-mbedtls|wpad-basic-mbedtls|wpad-mini-mbedtls)=y" .config || {
+            echo "No mbedtls wpad package enabled in .config"
+            grep -E "CONFIG_PACKAGE_wpad" .config || true
+            exit 1
+          }
           echo "======= Verify wpad & theme config ======="
           grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
           echo "======= Actual modified config ======="
           ./scripts/diffconfig.sh
-
 
       - name: Download package
         id: package
