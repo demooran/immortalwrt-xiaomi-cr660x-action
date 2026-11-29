@@ -901,7 +901,7 @@ else
 fi
 
 # ==========================================
-# 17. تسلسل إضاءة LEDs عند الإقلاع والاستقرار وضبط المؤشرات + DTS
+# 17. تسلسل إضاءة LEDs عند الإقلاع: تشغيل اللمبتين البرتقاليتين 3 ثوانٍ ثم إطفاء WAN وبقاء الأساسية الزرقاء
 # ==========================================
 echo "🔍 البحث عن ملفات DTS الخاصة باللمبات والجهاز..."
 DTS_TARGET="target/linux/ramips/dts/mt7621_xiaomi_mi-router-cr660x.dtsi"
@@ -926,16 +926,16 @@ def patch_single_led(match):
     body = match.group(2)
     suffix = match.group(3)
 
-    if re.search(r'label\s*=\s*"yellow:(sys|net)"', body):
-        if re.search(r'default-state\s*=', body):
-            body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "on";', body)
-        else:
-            body = body.rstrip() + '\n\t\t\tdefault-state = "on";\n\t\t'
-    elif re.search(r'label\s*=\s*"blue:(sys|net)"', body):
+    if re.search(r'label\s*=\s*"yellow:net"', body) or re.search(r'label\s*=\s*"blue:(sys|net)"', body):
         if re.search(r'default-state\s*=', body):
             body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "off";', body)
         else:
             body = body.rstrip() + '\n\t\t\tdefault-state = "off";\n\t\t'
+    elif re.search(r'label\s*=\s*"yellow:sys"', body):
+        if re.search(r'default-state\s*=', body):
+            body = re.sub(r'default-state\s*=\s*"[^"]*"\s*;', 'default-state = "on";', body)
+        else:
+            body = body.rstrip() + '\n\t\t\tdefault-state = "on";\n\t\t'
 
     return f"{prefix}{body}{suffix}"
 
@@ -945,7 +945,7 @@ new_content = pattern.sub(patch_single_led, content)
 if new_content != content:
     with open(path, "w", encoding="utf-8") as f:
         f.write(new_content)
-    print(f"   ✅ تم ضبط البرتقالي (on) والأزرق (off) في {path}")
+    print(f"   ✅ تم ضبط لمبات DTS في {path}")
 else:
     print(f"   ℹ️ لم يتم تغيير أي شيء في {path}")
 PYEOF
@@ -956,10 +956,10 @@ mkdir -p package/base-files/files/usr/bin
 cat << 'EOF' > package/base-files/files/usr/bin/promax-led-boot.sh
 #!/bin/sh
 
-LED_Y1="yellow:sys"
-LED_Y2="yellow:net"
-LED_B1="blue:sys"
-LED_B2="blue:net"
+LED_SYS_Y="yellow:sys"
+LED_WAN_Y="yellow:net"
+LED_SYS_B="blue:sys"
+LED_WAN_B="blue:net"
 
 max_val() {
     local led="$1"
@@ -983,66 +983,27 @@ set_led() {
     fi
 }
 
-wait_step() {
-    if command -v usleep >/dev/null 2>&1; then
-        usleep 250000
-    else
-        sleep 1
-    fi
-}
-
-set_wan_blue_link_only() {
-    [ -d "/sys/class/leds/$LED_B2" ] || return 0
-    echo 0 > "/sys/class/leds/$LED_B2/brightness" 2>/dev/null || true
-
-    if [ -f "/sys/class/leds/$LED_B2/trigger" ]; then
-        WAN_TRIG=$(tr ' ' '\n' < "/sys/class/leds/$LED_B2/trigger" | tr -d '[]' | grep -E 'mt7530.*:04:link|mt7530.*:00:link|mt7530.*:link' | head -n 1)
-        if [ -n "$WAN_TRIG" ]; then
-            echo "$WAN_TRIG" > "/sys/class/leds/$LED_B2/trigger" 2>/dev/null || true
-            return 0
-        fi
-    fi
-    echo "none" > "/sys/class/leds/$LED_B2/trigger" 2>/dev/null || true
-    echo 0 > "/sys/class/leds/$LED_B2/brightness" 2>/dev/null || true
-}
-
 (
-    VY1=$(max_val "$LED_Y1")
-    VY2=$(max_val "$LED_Y2")
-    VB1=$(max_val "$LED_B1")
+    VSYS_Y=$(max_val "$LED_SYS_Y")
+    VWAN_Y=$(max_val "$LED_WAN_Y")
+    VSYS_B=$(max_val "$LED_SYS_B")
 
-    set_led "$LED_B1" "none" 0
-    set_led "$LED_B2" "none" 0
-    set_led "$LED_Y1" "none" "$VY1"
-    set_led "$LED_Y2" "none" "$VY2"
+    # تشغيل اللمبتين البرتقاليتين لمدة 3 ثوانٍ
+    set_led "$LED_SYS_B" "none" 0
+    set_led "$LED_WAN_B" "none" 0
+    set_led "$LED_SYS_Y" "none" "$VSYS_Y"
+    set_led "$LED_WAN_Y" "none" "$VWAN_Y"
+
     sleep 3
 
-    set_led "$LED_Y2" "none" 0
-    set_led "$LED_Y1" "none" 0
-    i=0
-    while [ $i -lt 6 ]; do
-        echo "$VY1" > "/sys/class/leds/$LED_Y1/brightness" 2>/dev/null || true
-        wait_step
-        echo 0 > "/sys/class/leds/$LED_Y1/brightness" 2>/dev/null || true
-        wait_step
-        i=$((i + 1))
-    done
-
-    set_led "$LED_Y1" "none" 0
-    set_led "$LED_Y2" "none" 0
-
-    set_led "$LED_B1" "default-on" "$VB1"
-    if [ ! -f "/sys/class/leds/$LED_B1/trigger" ]; then
-        echo "$VB1" > "/sys/class/leds/$LED_B1/brightness" 2>/dev/null || true
+    # بعد 3 ثوانٍ: إطفاء لمبة WAN وإطفاء البرتقالية الأساسية وبقاء الأساسية الزرقاء
+    set_led "$LED_WAN_Y" "none" 0
+    set_led "$LED_WAN_B" "none" 0
+    set_led "$LED_SYS_Y" "none" 0
+    set_led "$LED_SYS_B" "default-on" "$VSYS_B"
+    if [ ! -f "/sys/class/leds/$LED_SYS_B/trigger" ]; then
+        echo "$VSYS_B" > "/sys/class/leds/$LED_SYS_B/brightness" 2>/dev/null || true
     fi
-
-    set_wan_blue_link_only
-
-    sleep 4
-    set_led "$LED_Y1" "none" 0
-    set_led "$LED_Y2" "none" 0
-    set_led "$LED_B1" "default-on" "$VB1"
-    set_wan_blue_link_only
 ) >/dev/null 2>&1 &
 exit 0
 EOF
@@ -1063,7 +1024,7 @@ if [ -f package/base-files/files/etc/rc.local ]; then
         sed -i '/exit 0/i /usr/bin/promax-led-boot.sh' package/base-files/files/etc/rc.local
     fi
 fi
-echo "✅ تم إعداد تسلسل LEDs وتعديل ملفات DTS بنجاح."
+echo "✅ تم إعداد تسلسل LEDs (3 ثوانٍ برتقالي ثم إطفاء WAN وبقاء الأساسية الزرقاء) بنجاح."
 
 # ==========================================
 # 18. جلب حزمة luci-app-lldpd وتثبيتها + تنظيف إعدادات lldpd
