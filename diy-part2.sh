@@ -11,13 +11,19 @@
 #
 
 # ==========================================
-# 0. ضمان وجود وتفعيل حزم wpad-basic-wolfssl و EoIP في .config بدون تعارض
+# 0. ضبط حزمة wpad المطلوبة (تفضيل wpad-mbedtls إذا كانت مفعلة في .config) و EoIP بدون تعارض
 # ==========================================
 if [ -f .config ]; then
+    CHOSEN_WPAD="wpad-mbedtls"
+    if grep -q "^CONFIG_PACKAGE_wpad-basic-wolfssl=y" .config && ! grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config; then
+        CHOSEN_WPAD="wpad-basic-wolfssl"
+    fi
+
     sed -i '/CONFIG_PACKAGE_wpad/d' .config
     sed -i '/# CONFIG_PACKAGE_wpad/d' .config
-    cat << 'EOF' >> .config
+    cat << EOF >> .config
 # CONFIG_PACKAGE_wpad-basic is not set
+# CONFIG_PACKAGE_wpad-basic-wolfssl is not set
 # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
 # CONFIG_PACKAGE_wpad-mini is not set
 # CONFIG_PACKAGE_wpad-mini-mbedtls is not set
@@ -25,8 +31,9 @@ if [ -f .config ]; then
 # CONFIG_PACKAGE_wpad-mesh-mbedtls is not set
 # CONFIG_PACKAGE_wpad-mesh-wolfssl is not set
 # CONFIG_PACKAGE_wpad-wolfssl is not set
+# CONFIG_PACKAGE_wpad-mbedtls is not set
 # CONFIG_PACKAGE_wpad-openssl is not set
-CONFIG_PACKAGE_wpad-basic-wolfssl=y
+CONFIG_PACKAGE_${CHOSEN_WPAD}=y
 EOF
 
     for EOIP_PKG in eoip luci-app-eoip; do
@@ -37,7 +44,7 @@ EOF
         fi
     done
 
-    echo "✅ تم ضبط wpad-basic-wolfssl و EoIP في .config."
+    echo "✅ تم ضبط ${CHOSEN_WPAD} و EoIP في .config."
 fi
 
 # ==========================================
@@ -781,13 +788,15 @@ do
 done
 
 # ==========================================
-# 12. التحقق من وجود wpad-basic-wolfssl في .config
+# 12. التحقق من تفعيل حزمة wpad المختارة في .config
 # ==========================================
 if [ -f .config ]; then
-    if grep -q "^CONFIG_PACKAGE_wpad-basic-wolfssl=y" .config; then
+    if grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config; then
+        echo "✅ CONFIG_PACKAGE_wpad-mbedtls=y مفعّل في .config."
+    elif grep -q "^CONFIG_PACKAGE_wpad-basic-wolfssl=y" .config; then
         echo "✅ CONFIG_PACKAGE_wpad-basic-wolfssl=y مفعّل في .config."
     else
-        echo "⚠️ تحذير: CONFIG_PACKAGE_wpad-basic-wolfssl=y غير موجود في .config؛ تأكد من إضافته قبل make defconfig."
+        echo "⚠️ تحذير: لا توجد حزمة wpad مفعّلة في .config؛ تأكد من ضبطها قبل make defconfig."
     fi
 fi
 
