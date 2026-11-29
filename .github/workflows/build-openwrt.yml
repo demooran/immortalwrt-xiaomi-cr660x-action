@@ -52,8 +52,8 @@ jobs:
             qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip \
             vim wget xmlto xxd zlib1g-dev
           sudo timedatectl set-timezone "$TZ"
-          sudo mkdir -p /workdir
-          sudo chown $USER:$GROUPS /workdir
+          sudo mkdir -p /workdir /workdir/ccache
+          sudo chown -R $USER:$GROUPS /workdir
 
       - name: Clone source code
         working-directory: /workdir
@@ -108,8 +108,24 @@ jobs:
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
           GITHUB_WORKSPACE="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/$DIY_P2_SH"
           ./scripts/feeds install -a >/dev/null 2>&1 || true
+          ./scripts/feeds install -p packages wpad-mbedtls
+          sed -i '/CONFIG_PACKAGE_wpad/d; /# CONFIG_PACKAGE_wpad/d' .config
+          cat << 'EOF' >> .config
+# CONFIG_PACKAGE_wpad-basic is not set
+# CONFIG_PACKAGE_wpad-basic-wolfssl is not set
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+# CONFIG_PACKAGE_wpad-mini is not set
+# CONFIG_PACKAGE_wpad-mini-mbedtls is not set
+# CONFIG_PACKAGE_wpad-mini-wolfssl is not set
+# CONFIG_PACKAGE_wpad-mesh-mbedtls is not set
+# CONFIG_PACKAGE_wpad-mesh-wolfssl is not set
+# CONFIG_PACKAGE_wpad-wolfssl is not set
+# CONFIG_PACKAGE_wpad-openssl is not set
+CONFIG_PACKAGE_wpad-mbedtls=y
+EOF
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
+          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || { echo "❌ wpad-mbedtls غير مفعّل في .config"; exit 1; }
           echo "======= Verify wpad & theme config ======="
           grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
           echo "======= Actual modified config ======="
