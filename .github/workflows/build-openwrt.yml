@@ -125,7 +125,10 @@ CONFIG_PACKAGE_wpad-mbedtls=y
 EOF
           rm -rf tmp/.packageinfo staging_dir/target-*/root-* build_dir/target-*/root-*
           make defconfig
-          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || { echo "❌ wpad-mbedtls غير مفعّل في .config"; exit 1; }
+          grep -q "^CONFIG_PACKAGE_wpad-mbedtls=y" .config || {
+            echo "wpad-mbedtls is not enabled in .config"
+            exit 1
+          }
           echo "======= Verify wpad & theme config ======="
           grep -E "^CONFIG_PACKAGE_wpad|^CONFIG_PACKAGE_luci-theme-argon" .config || true
           echo "======= Actual modified config ======="
